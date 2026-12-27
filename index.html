@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Constancia: mis hábitos</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#13302b;--mute:#5c736e;--on:#0f8a6d;--off:#d5e1dd;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1f1c;--card:#172e29;--ink:#e6f2ee;--mute:#93aca5;--on:#2fc29c;--off:#29453f;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 ui-rounded,-apple-system,sans-serif;padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+main{max-width:480px;margin:auto}
+h1{margin:0;font-size:2rem}p{color:var(--mute);margin:4px 0 16px}
+li{list-style:none;background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px}
+ul{padding:0}
+.top{display:flex;gap:12px;align-items:center}
+.top div{flex:1;min-width:0;overflow-wrap:anywhere}
+.top small{display:block;color:var(--mute)}
+button{font:inherit;border:0;background:var(--off);color:var(--ink);border-radius:12px;padding:10px 14px;cursor:pointer}
+.check{width:48px;height:48px;border-radius:50%;font-size:1.3rem}
+.check[aria-pressed=true],.main{background:var(--on);color:var(--bg)}
+.del{background:none;color:var(--mute)}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px;text-align:center;font-size:.7rem;color:var(--mute)}
+.week i{display:block;height:10px;border-radius:5px;background:var(--off);margin-bottom:2px}
+.week i.on{background:var(--on)}
+form{display:flex;gap:8px}
+input[type=text]{flex:1;min-width:0;font:inherit;padding:10px;border:1px solid var(--off);border-radius:12px;background:var(--card);color:var(--ink)}
+footer{display:flex;gap:8px;margin-top:24px}
+</style>
+</head>
+<body>
+<main>
+<h1>Constancia</h1>
+<p id="resumen"></p>
+<form id="nuevo"><input type="text" id="nombre" placeholder="Nuevo hábito, ej. Leer 10 min" maxlength="60" required><button class="main">Agregar</button></form>
+<ul id="lista"></ul>
+<footer>
+<button id="exportar">Guardar copia</button>
+<button id="importar">Restaurar copia</button>
+<input type="file" id="archivo" accept=".json" hidden>
+</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), KEY='constancia';
+let habitos=[];
+const valido=d=>Array.isArray(d)&&d.every(h=>h&&typeof h.nombre==='string'&&h.dias&&typeof h.dias==='object');
+try{const d=JSON.parse(localStorage.getItem(KEY));if(valido(d))habitos=d}catch(e){}
+const clave=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+const hace=n=>{const d=new Date();d.setDate(d.getDate()-n);return d};
+function racha(h){let i=h.dias[clave(hace(0))]?0:1,n=0;while(h.dias[clave(hace(i))]){n++;i++}return n}
+function guardar(){try{localStorage.setItem(KEY,JSON.stringify(habitos))}catch(e){alert('No se pudo guardar en este navegador.')}pintar()}
+function el(tag,props={},...hijos){const e=Object.assign(document.createElement(tag),props);e.append(...hijos);return e}
+function pintar(){
+  const hoy=clave(new Date());
+  const hechos=habitos.filter(h=>h.dias[hoy]).length;
+  $('resumen').textContent=habitos.length?`Hoy llevas ${hechos} de ${habitos.length}`:'Agrega tu primer hábito para empezar.';
+  $('lista').replaceChildren(...habitos.map((h,idx)=>{
+    const ok=!!h.dias[hoy];
+    const check=el('button',{className:'check',textContent:ok?'✓':'',ariaLabel:'Marcar '+h.nombre,onclick:()=>{ok?delete h.dias[hoy]:h.dias[hoy]=1;guardar()}});
+    check.setAttribute('aria-pressed',ok);
+    const semana=[6,5,4,3,2,1,0].map(n=>{const d=hace(n);return el('span',{},el('i',{className:h.dias[clave(d)]?'on':''}),'DLMMJVS'[d.getDay()])});
+    const total=[0,1,2,3,4,5,6].filter(n=>h.dias[clave(hace(n))]).length;
+    const del=el('button',{className:'del',textContent:'✕',ariaLabel:'Borrar '+h.nombre,onclick:()=>{if(confirm('¿Borrar "'+h.nombre+'" y su historial?')){habitos.splice(idx,1);guardar()}}});
+    return el('li',{},
+      el('div',{className:'top'},check,el('div',{},el('b',{textContent:h.nombre}),el('small',{textContent:`Racha: ${racha(h)} d. Últimos 7 días: ${Math.round(total/7*100)}%`})),del),
+      el('div',{className:'week'},...semana));
+  }));
+}
+$('nuevo').onsubmit=e=>{e.preventDefault();const n=$('nombre').value.trim();if(n){habitos.push({nombre:n,dias:{}});$('nombre').value='';guardar()}};
+$('exportar').onclick=()=>{const a=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(habitos)],{type:'application/json'})),download:'constancia-copia.json'});a.click()};
+$('importar').onclick=()=>$('archivo').click();
+$('archivo').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!valido(d))throw 0;if(!confirm('Esto reemplaza tus hábitos actuales. ¿Continuar?'))return;habitos=d;guardar()}catch(x){alert('Ese archivo no es una copia válida.')}e.target.value=''};
+document.addEventListener('visibilitychange',pintar);
+pintar();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
